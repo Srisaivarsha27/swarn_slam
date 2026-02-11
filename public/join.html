@@ -1,1 +1,35 @@
-<!-- Join existing Swarm and submit text  -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Join Swarm</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="container">
+    <h1>🤝 Join Swarm</h1>
+    <form id="joinForm">
+      <input type="text" id="displayName" placeholder="Your Display Name (e.g., Alice)" required>
+      <input type="text" id="swarmCode" placeholder="Your Ganache Account Address (0x...)" required>
+      <button type="submit" class="btn">Join Swarm</button>
+    </form>
+    <div id="joinResult"></div>
+    
+    <div class="card" style="margin-top: 2rem; text-align: left;">
+      <h3 style="color: #a78bfa; margin-top: 0;">💡 How to Join:</h3>
+      <ol style="font-size: 0.9rem; line-height: 1.8; color: #b0b0c0;">
+        <li>Open Ganache and copy any account address (except the first one - that's the leader)</li>
+        <li>Paste it in the "Account Address" field above</li>
+        <li>Enter a display name (e.g., "Alice", "Bob")</li>
+        <li>Click "Join Swarm"</li>
+      </ol>
+    </div>
+    
+    <div class="actions" style="margin-top: 1.5rem;">
+      <a href="index.html" class="btn">← Back to Dashboard</a>
+    </div>
+  </div>
+  <script src="js/main.js"></script>
+</body>
+</html>

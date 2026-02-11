@@ -9,7 +9,7 @@ const web3 = new Web3("http://127.0.0.1:7545");
 
 // Read contract
 const contractPath = path.resolve(__dirname, "SwarmLearning.sol");
-const source = fs.readFileSync(contractPath, "utf8");
+const source = fs.readFileSync(contractPath, "utf8"); 
 
 // Compiler input
 const input = {

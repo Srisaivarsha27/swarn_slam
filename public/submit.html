@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Submit Entry — Swarm SLAM</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>🧠 Submit Your Swarm Entry</h1>
+    <form id="submitForm">
+      <input id="account" type="text" placeholder="Your Ganache Account Address (0x...)" required />
+      <textarea id="entryText" placeholder="Write your thoughts, feelings, or experiences..." required></textarea>
+      <button type="submit" class="btn">Submit Entry</button>
+    </form>
+    <p id="status"></p>
+    <pre id="debug" style="text-align:left;max-width:900px;overflow:auto"></pre>
+    
+    <div class="card" style="margin-top: 2rem; text-align: left;">
+      <h3 style="color: #a78bfa; margin-top: 0;">💡 How to Submit:</h3>
+      <ol style="font-size: 0.9rem; line-height: 1.8; color: #b0b0c0;">
+        <li>Copy your Ganache account address (the one you used to join)</li>
+        <li>Paste it in the "Account Address" field above</li>
+        <li>Write your thoughts in the text area (can be anything - feelings, observations, ideas)</li>
+        <li>Click "Submit Entry" - your text will be analyzed for sentiment and keywords</li>
+        <li>Check the Analysis page to see how your entry contributes to the swarm's collective mood!</li>
+      </ol>
+      <p style="font-size: 0.85rem; color: #808090; margin-top: 1rem; padding: 0.8rem; background: rgba(124, 58, 237, 0.1); border-radius: 6px; border-left: 3px solid #7c3aed;">
+        <strong>💭 Tip:</strong> The AI will analyze your text for sentiment (positive/negative/neutral) and extract key topics. Be authentic - there are no wrong answers!
+      </p>
+    </div>
+    
+    <div class="actions" style="margin-top: 1.5rem;">
+      <a href="index.html" class="btn">← Back to Dashboard</a>
+      <a href="analysis.html" class="btn">View Analysis</a>
+    </div>
+  </div>
+  <script src="js/submit.js"></script>
+</body>
+</html>

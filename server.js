@@ -4,8 +4,8 @@ const bodyParser = require("body-parser");
 const Web3 = require("web3").default;
 const fs = require("fs");
 const path = require("path");
-const Sentiment = require("sentiment");
-const nlp = require("compromise");
+const Sentiment = require("sentiment"); // individual level emotion
+const nlp = require("compromise"); // group level emotion
 const crypto = require("crypto");
 
 const app = express();
@@ -13,31 +13,35 @@ app.use(cors());
 app.use(bodyParser.json());
 app.use(express.static("public"));
 
-// Connect to Ganache
+// --- Safe JSON parser for traitsJson ---
+function safeParseTraits(traitsJson) {
+  if (!traitsJson) return {};
+  try {
+    let cleaned = traitsJson;
+    if (cleaned.startsWith('"') && cleaned.endsWith('"')) {
+      cleaned = cleaned.slice(1, -1);
+    }
+    cleaned = cleaned.replace(/\\"/g, '"').replace(/\\'/g, "'");
+    return JSON.parse(cleaned);
+  } catch (err) {
+    console.error("Failed to parse traitsJson:", traitsJson, err.message);
+    return {};
+  }
+}
+
 const web3 = new Web3("http://127.0.0.1:7545");
 
-// Load ABI and deployed address
 const buildPath = path.resolve(__dirname, "build/SwarmLearning.json");
 if (!fs.existsSync(buildPath)) {
   console.error("❌ Contract not deployed yet. Run compile.js first!");
   process.exit(1);
 }
 const { abi, address } = JSON.parse(fs.readFileSync(buildPath, "utf8"));
-
-// Create contract instance
 const contract = new web3.eth.Contract(abi, address);
-
-// Sentiment analyzer
 const sentiment = new Sentiment();
 
-// ---------- ROUTES ----------
+app.get("/", (req, res) => res.sendFile(__dirname + "/public/index.html"));
 
-// Serve homepage
-app.get("/", (req, res) => {
-  res.sendFile(__dirname + "/public/index.html");
-});
-
-// Test API: blockchain connection + accounts
 app.get("/api/test", async (req, res) => {
   try {
     const accounts = await web3.eth.getAccounts();
@@ -47,40 +51,62 @@ app.get("/api/test", async (req, res) => {
   }
 });
 
-// Get swarm basic info
 app.get("/api/swarm", async (req, res) => {
   try {
     const swarmName = await contract.methods.swarmName().call();
     const leader = await contract.methods.leader().call();
-    res.json({ swarmName, leader });
+    const members = await contract.methods.getAllMembers().call();
+    res.json({ name: swarmName, leader, members });
+
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch swarm details", details: err.message });
   }
 });
 
-// Join swarm
 app.post("/api/join", async (req, res) => {
   try {
     const { account, displayName } = req.body;
-    if (!account || !displayName) return res.status(400).json({ error: "Missing account or displayName" });
+    
+    // ✅ Validate inputs
+    if (!account || !displayName) {
+      return res.status(400).json({ error: "Missing account or displayName" });
+    }
+    
+    // ✅ Check if valid Ethereum address
+    if (!web3.utils.isAddress(account)) {
+      return res.status(400).json({ error: "Invalid Ethereum address" });
+    }
 
+    // ✅ Check if already a member
     const member = await contract.methods.members(account).call();
-    if (member.joined) return res.json({ message: "Already a member" });
+    console.log(`Checking membership for ${account}:`, member);
+    
+    if (member.joined) {
+      return res.status(400).json({ 
+        error: "Already a member", 
+        displayName: member.displayName 
+      });
+    }
 
-    await contract.methods.joinSwarm(displayName).send({ from: account });
-    res.json({ message: "Joined swarm successfully" });
+    // ✅ Join the swarm
+    console.log(`Joining swarm: ${displayName} (${account})`);
+    await contract.methods.joinSwarm(displayName).send({ 
+      from: account,
+      gas: 500000 
+    });
+    
+    res.json({ message: `Successfully joined as ${displayName}!` });
   } catch (err) {
+    console.error("Join error:", err);
     res.status(500).json({ error: err.message });
   }
 });
 
-// Submit a text entry with NLP extraction
 app.post("/api/submit", async (req, res) => {
   try {
     const { account, text } = req.body;
     if (!account || !text) return res.status(400).json({ error: "Missing account or text" });
 
-    // 1️⃣ NLP Feature extraction
     const sentimentResult = sentiment.analyze(text);
     const doc = nlp(text);
     const keywords = doc.nouns().out("array");
@@ -91,17 +117,18 @@ app.post("/api/submit", async (req, res) => {
       keywords,
     });
 
-    // 2️⃣ Hash the text
     const textHash = crypto.createHash("sha256").update(text).digest("hex");
 
-    // 3️⃣ Ensure member joined
     const memberData = await contract.methods.members(account).call();
     if (!memberData.joined) {
-      await contract.methods.joinSwarm("Anonymous").send({ from: account });
+      await contract.methods.joinSwarm("Anonymous").send({ from: account, gas: 500000 });
     }
 
-    // 4️⃣ Submit entry to blockchain
-    await contract.methods.submitEntry(textHash, traitsJson).send({ from: account });
+    await contract.methods.submitEntry(textHash, traitsJson).send({
+      from: account,
+      gas: 2000000,
+      gasPrice: '20000000000'
+    });
 
     res.json({ message: "Entry submitted!", textHash, traits: traitsJson });
   } catch (err) {
@@ -110,37 +137,57 @@ app.post("/api/submit", async (req, res) => {
   }
 });
 
-// Get all members
-app.get("/api/members", async (req, res) => {
-  try {
-    const addresses = await contract.methods.getAllMembers().call();
-    const members = await Promise.all(
-      addresses.map(async (addr) => {
-        const m = await contract.methods.members(addr).call();
-        return { address: addr, displayName: m.displayName };
-      })
-    );
-    res.json({ members });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// Get all entries
 app.get("/api/entries", async (req, res) => {
   try {
     const count = await contract.methods.getEntryCount().call();
+    console.log("Entry count from contract:", count);
+
     const entries = [];
+
     for (let i = 0; i < count; i++) {
-      const [member, textHash, traitsJson, timestamp] = await contract.methods.getEntry(i).call();
-      entries.push({ member, textHash, traits: JSON.parse(traitsJson), timestamp });
+      try {
+        const entry = await contract.methods.getEntry(i).call();
+        console.log(`Raw entry ${i}:`, entry);
+
+        // ✅ Handle both array AND object returns from Web3
+        const member = entry.member || entry[0];
+        const textHash = entry.textHash || entry[1];
+        const traitsJson = entry.traitsJson || entry[2];
+        const timestamp = entry.timestamp || entry[3];
+
+        const traits = safeParseTraits(traitsJson);
+        entries.push({ member, textHash, traits, timestamp: Number(timestamp) });
+      } catch (err) {
+        console.error(`Failed to fetch entry ${i}:`, err.message);
+        continue;
+      }
     }
+
+    console.log("✅ Returning entries:", entries);
     res.json({ entries });
+  } catch (err) {
+    console.error("Error fetching entries:", err);
+    res.status(500).json({ error: err.message, stack: err.stack });
+  }
+});
+
+app.get("/api/debug", async (req, res) => {
+  try {
+    const count = await contract.methods.getEntryCount().call();
+    const memberCount = await contract.methods.getMemberCount().call();
+    const allMembers = await contract.methods.getAllMembers().call();
+    const firstEntry = count > 0 ? await contract.methods.getEntry(0).call() : null;
+    
+    res.json({ 
+      entryCount: count, 
+      memberCount,
+      allMembers,
+      firstEntry 
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// ---------- START SERVER ----------
 const PORT = 5000;
 app.listen(PORT, () => console.log(`🚀 Server running at http://localhost:${PORT}`));
